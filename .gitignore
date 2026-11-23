@@ -15,6 +15,7 @@ env/
 .env
 .cache_images
 .cache_biodata
+hf_model_cache
 
 # Ignore uploaded and generated Excel spreadsheets
 *.xlsx
@@ -36,3 +37,4 @@ Thumbs.db
 
 ./frontend/node_modules
 .continueignore
+*.faiss

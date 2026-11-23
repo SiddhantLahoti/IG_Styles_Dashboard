@@ -105,6 +105,10 @@ function buildQueryParams(filters, page = 1, pageSize = 24, search = '') {
     }
   });
 
+  if (Array.isArray(filters.ai_style_codes)) {
+    filters.ai_style_codes.forEach((code) => params.append('ai_style_codes', code));
+  }
+
   return params.toString();
 }
 
@@ -183,6 +187,34 @@ export function getProductImageUrl(styleCode, full = false, view = null) {
   if (view) params.append('view', view);
   const q = params.toString();
   return `/api/image/${encodeURIComponent(styleCode)}${q ? `?${q}` : ''}`;
+}
+
+// 11. AI Visual & Natural Language Search (SigLIP 2)
+export async function searchByAi({ imageBlob = null, textQuery = '', topK = 300 }) {
+  const formData = new FormData();
+  if (imageBlob) {
+    formData.append('image', imageBlob, 'query.png');
+  }
+  if (textQuery && textQuery.trim()) {
+    formData.append('text_query', textQuery.trim());
+  }
+  formData.append('top_k', String(topK));
+
+  const res = await authFetch('/api/ai-search', {
+    method: 'POST',
+    body: formData,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'AI search failed');
+  }
+  return res.json();
+}
+
+export async function getAiStatus() {
+  const res = await authFetch('/api/ai-status');
+  if (!res.ok) return null;
+  return res.json();
 }
 
 // --- Auth Endpoints ---

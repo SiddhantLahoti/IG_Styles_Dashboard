@@ -21,7 +21,8 @@ export default function ProductGrid({
   onExportCatalogue,
   onOpenClearConfirm,
   onBadgeClick,
-  filters
+  filters,
+  aiScoresMap = null,
 }) {
   const isShortlistTab = activeTab === 'shortlist';
   // Computes a sliding window of up to 10 visible page buttons
@@ -137,6 +138,7 @@ export default function ProductGrid({
               <ProductCard
                 key={code}
                 item={item}
+                aiMatchScore={aiScoresMap ? aiScoresMap[code] : null}
                 isShortlisted={shortlistedMap.has(code)}
                 onToggleShortlist={onToggleShortlist}
                 onOpenZoom={onOpenZoom}

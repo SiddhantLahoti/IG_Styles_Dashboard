@@ -25,6 +25,7 @@ export default function ProductCard({
   onOpenDesigners,
   onBadgeClick,
   filters = {},
+  aiMatchScore = null,
 }) {
 
   const isBadgeActive = (key, val) => Array.isArray(filters?.[key]) && filters[key].includes(val);
@@ -94,6 +95,12 @@ export default function ProductCard({
           >
             CAD
           </span>
+
+          {aiMatchScore !== null && aiMatchScore !== undefined && (
+            <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-600 text-white shadow-xs">
+              {Math.round(aiMatchScore)}% match
+            </span>
+          )}
         </div>
         
         

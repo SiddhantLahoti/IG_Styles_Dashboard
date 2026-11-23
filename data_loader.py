@@ -4,6 +4,7 @@ import pandas as pd
 from threading import Lock
 import sys
 import time
+import gc
 from config import (
     BASE_DIR, DB_PATH, EXCEL_FILE_A, EXCEL_FILE_B,
     COL_STYLE, COL_CTG_DESC, COL_SAL_CTG1, COL_SAL_CTG2,
@@ -307,7 +308,9 @@ def build_sqlite_database():
         conn.execute("CREATE INDEX IF NOT EXISTS idx_ssc_ctg ON stone_shape_categories (ctg);")
 
     conn.close()
-    print("[INFO] Database build complete!")
+    del df_a, df_b, df_b_stones_only, rm_agg, img_records, styles_list
+    gc.collect()
+    print("[INFO] Database build complete and temporary memory released!", flush=True)
 
 
 def load_data(force_reload: bool = False):

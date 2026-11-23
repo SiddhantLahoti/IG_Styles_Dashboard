@@ -11,6 +11,9 @@ export default function Navbar({
   isShortlistingAll = false,
   currentUser,
   onLogout,
+  isAiPanelOpen = false,
+  onToggleAiPanel,
+  hasActiveAi = false,
 }) {
   const isAdmin = currentUser?.role === 'admin';
   const [localSearch, setLocalSearch] = React.useState(searchQuery || '');
@@ -101,9 +104,9 @@ export default function Navbar({
           </div>
         )}
 
-        {/* Search Input (Only when browsing products) */}
+        {/* Search Input + AI Search Trigger */}
         {activeTab !== 'users' && (
-          <div className="flex-1 max-w-xs">
+          <div className="flex-1 max-w-sm flex items-center gap-1.5">
             <input
               type="text"
               value={localSearch}
@@ -118,6 +121,22 @@ export default function Navbar({
               placeholder="Search Code, Category... (Press Enter)"
               className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
+
+            {activeTab === 'explore' && (
+              <button
+                type="button"
+                onClick={onToggleAiPanel}
+                title="Search by Image, Focus Crop, or Natural Language"
+                className={`px-2.5 py-1.5 text-xs font-bold rounded-lg border whitespace-nowrap transition-all cursor-pointer flex items-center gap-1 ${
+                  isAiPanelOpen || hasActiveAi
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                    : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                }`}
+              >
+                <span>✨</span>
+                <span>AI Search</span>
+              </button>
+            )}
           </div>
         )}
 

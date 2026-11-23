@@ -10,6 +10,7 @@ import ClearConfirmModal from './components/modals/ClearConfirmModal';
 import DesignerModal from './components/modals/DesignerModal';
 import LoginPage from './components/auth/LoginPage';
 import UserManager from './components/admin/UserManager';
+import AISearchPanel from './components/filters/AISearchPanel';
 
 import {
   getFilterOptions,
@@ -22,12 +23,15 @@ import {
   getCurrentUser,
   logoutUser,
   getStoredUser,
+  searchByAi,
+  getAiStatus
 } from './services/api';
 
 const initialFilters = {
   lab_grown: '',
   only_diamonds: false,
-  image_source: [],        
+  image_source: [],  
+  ai_style_codes: null,      
   category: [],
   sales_cat1: [],
   sales_cat2: [],
@@ -97,6 +101,50 @@ export default function App() {
 
   const [designerItem, setDesignerItem] = useState(null);
   const [isShortlistingAll, setIsShortlistingAll] = useState(false);
+  // AI Visual & Semantic Search state
+  const [isAiPanelOpen, setIsAiPanelOpen] = useState(false);
+  const [isAiSearching, setIsAiSearching] = useState(false);
+  const [aiStatus, setAiStatus] = useState(null);
+  const [activeAiState, setActiveAiState] = useState(null); // { matches, label, thumbUrl, totalMatches }
+
+  const handleRunAiSearch = async ({ imageBlob = null, textQuery = '', label = '', thumbUrl = null }) => {
+    setIsAiSearching(true);
+    try {
+      const res = await searchByAi({ imageBlob, textQuery, topK: 300 });
+      const orderedCodes = res.ordered_codes || [];
+      setAiStatus(res.status || null);
+      setActiveAiState((prev) => {
+        if (prev?.thumbUrl) URL.revokeObjectURL(prev.thumbUrl);
+        return {
+          matches: res.matches || {},
+          label,
+          thumbUrl,
+          totalMatches: orderedCodes.length,
+        };
+      });
+
+      const applyAiFn = (prev) => ({ ...prev, ai_style_codes: orderedCodes });
+      setDraftFilters(applyAiFn);
+      setAppliedFilters(applyAiFn);
+      setCurrentPage(1);
+    } catch (err) {
+      alert('AI Search failed: ' + err.message);
+    } finally {
+      setIsAiSearching(false);
+    }
+  };
+
+  const handleClearAiSearch = () => {
+    setActiveAiState((prev) => {
+      if (prev?.thumbUrl) URL.revokeObjectURL(prev.thumbUrl);
+      return null;
+    });
+    const clearAiFn = (prev) => ({ ...prev, ai_style_codes: null });
+    setDraftFilters(clearAiFn);
+    setAppliedFilters(clearAiFn);
+    setCurrentPage(1);
+  };
+
 
   // Verify auth session token on mount & listen for real-time suspensions
   useEffect(() => {
@@ -236,6 +284,10 @@ export default function App() {
   };
 
   const handleResetFilters = () => {
+    setActiveAiState((prev) => {
+      if (prev?.thumbUrl) URL.revokeObjectURL(prev.thumbUrl);
+      return null;
+    });
     setDraftFilters(initialFilters);
     setAppliedFilters(initialFilters);
     setSearchQuery('');
@@ -373,6 +425,15 @@ export default function App() {
         isShortlistingAll={isShortlistingAll}
         currentUser={currentUser}
         onLogout={handleLogout}
+        isAiPanelOpen={isAiPanelOpen}
+     onToggleAiPanel={() => {
+       setIsAiPanelOpen((prev) => {
+         const next = !prev;
+         if (next) getAiStatus().then((st) => st && setAiStatus(st));
+         return next;
+       });
+     }}
+     hasActiveAi={Boolean(activeAiState)}
       />
 
       {/* Render Users Admin Panel when "users" tab is active */}
@@ -398,37 +459,52 @@ export default function App() {
             </div>
           )}
 
-          <ProductGrid
-            items={products}
-            totalItems={totalItems}
-            currentPage={currentPage}
-            totalPages={totalPages}
-            pageSize={pageSize}
-            activeTab={activeTab}
-            shortlistedMap={shortlistedMap}
-            cataloguePerRow={cataloguePerRow}
-            filters={appliedFilters}
-            onOpenDesigners={(item) => setDesignerItem(item)}
-            onBadgeClick={handleBadgeClick}
-            setCataloguePerRow={setCataloguePerRow}
-            onPageChange={(page) => {
-              setCurrentPage(page);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onPageSizeChange={(sz) => {
-              setPageSize(sz);
-              setCurrentPage(1);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onToggleShortlist={handleToggleShortlist}
-            onOpenZoom={(item) => setZoomItem(item)}
-            onOpenRmDetails={(code) => setRmCode(code)}
-            onExportRowWise={() => runExport('row')}
-            onExportCatalogue={() => runExport('catalogue', cataloguePerRow)}
-            onOpenClearConfirm={() => {
-              if (shortlistedMap.size > 0) setIsClearModalOpen(true);
-            }}
-          />
+          <div className={`${activeTab === 'shortlist' ? 'md:col-span-4' : 'md:col-span-3'} space-y-4`}>
+            {activeTab === 'explore' && (
+              <AISearchPanel
+                isOpen={isAiPanelOpen}
+                onClose={() => setIsAiPanelOpen(false)}
+                onRunAiSearch={handleRunAiSearch}
+                onClearAiSearch={handleClearAiSearch}
+                activeAiState={activeAiState}
+                isSearching={isAiSearching}
+                aiStatus={aiStatus}
+              />
+            )}
+
+            <ProductGrid
+              items={products}
+              totalItems={totalItems}
+              currentPage={currentPage}
+              totalPages={totalPages}
+              pageSize={pageSize}
+              activeTab={activeTab}
+              shortlistedMap={shortlistedMap}
+              cataloguePerRow={cataloguePerRow}
+              filters={appliedFilters}
+              aiScoresMap={activeAiState?.matches || null}
+              onOpenDesigners={(item) => setDesignerItem(item)}
+              onBadgeClick={handleBadgeClick}
+              setCataloguePerRow={setCataloguePerRow}
+              onPageChange={(page) => {
+                setCurrentPage(page);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz);
+                setCurrentPage(1);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onToggleShortlist={handleToggleShortlist}
+              onOpenZoom={(item) => setZoomItem(item)}
+              onOpenRmDetails={(code) => setRmCode(code)}
+              onExportRowWise={() => runExport('row')}
+              onExportCatalogue={() => runExport('catalogue', cataloguePerRow)}
+              onOpenClearConfirm={() => {
+                if (shortlistedMap.size > 0) setIsClearModalOpen(true);
+              }}
+            />
+          </div>
         </div>
       )}
 

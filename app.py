@@ -1,4 +1,12 @@
-from fastapi import FastAPI, Query, HTTPException , Depends , Header
+from fastapi import FastAPI, HTTPException, Query,Header, Depends, File, Form, UploadFile
+from embedding_service import (
+    sync_new_embeddings,
+    search_by_image_bytes,
+    search_by_text,
+    embedding_status,
+    rebuild_faiss_from_db,
+)
+
 from fastapi.responses import Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 from typing import Optional, List
@@ -10,6 +18,7 @@ import asyncio
 from datetime import datetime, time as dtime, timedelta
 import os
 import data_loader
+import gc
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from data_loader import load_data, get_rm_details
@@ -54,13 +63,18 @@ def background_initial_sync():
         conn.close()
         sync_status["records"] = total_records
 
+        gc.collect()
+        sync_status["step"] = "Generating SigLIP 2 AI embeddings..."
+        sync_new_embeddings()
+
         sync_status["step"] = "Ready"
         sync_status["is_ready"] = True
-        print("[INFO] Background initial sync complete! Application ready.")
+        print("[INFO] Startup sync & AI embeddings complete! Application ready.", flush=True)
     except Exception as e:
         sync_status["step"] = f"Error: {e}"
         print(f"[ERROR] Initial sync failed: {e}")
-
+        
+        
 async def schedule_daily_refresh(target_hour: int = 2, target_minute: int = 0):
     """
     Runs in the background and triggers load_data(force_reload=True)
@@ -84,29 +98,34 @@ async def schedule_daily_refresh(target_hour: int = 2, target_minute: int = 0):
             sync_status["is_ready"] = False
             sync_status["step"] = "Scheduled sync: Updating Excel database..."
             
-            # Re-index images and rebuild catalog.db
-            index_image_directories()
-            load_data(force_reload=True)
+            # Re-index images and rebuild catalog.db without blocking the event loop
+            await asyncio.to_thread(index_image_directories)
+            await asyncio.to_thread(load_data, True)
 
             conn = data_loader.get_db_connection()
             total_records = conn.execute("SELECT COUNT(*) FROM styles;").fetchone()[0]
             conn.close()
 
             sync_status["records"] = total_records
+            sync_status["step"] = "Scheduled sync: Updating AI embeddings..."
+            await asyncio.to_thread(sync_new_embeddings)
+
             sync_status["step"] = "Ready"
             sync_status["is_ready"] = True
-            print(f"[INFO] Daily sync complete! Re-indexed {total_records:,} records.")
+            print(f"[INFO] Daily sync & AI embeddings complete! Re-indexed {total_records:,} records.", flush=True)
         except Exception as e:
             sync_status["step"] = f"Daily sync error: {e}"
             print(f"[ERROR] Scheduled daily sync failed: {e}")
+
+            
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # 0. Initialize authentication database
     init_auth_db()
-    # 1. Startup initial sync
-    t = threading.Thread(target=background_initial_sync, daemon=True)
-    t.start()
+
+    # 1. Run full catalog & SigLIP 2 embedding sync BEFORE server opens port
+    background_initial_sync()
     
     # 2. Daily automated schedule (Runs at 02:00 AM every night)
     scheduler_task = asyncio.create_task(schedule_daily_refresh(target_hour=2, target_minute=0))
@@ -193,7 +212,37 @@ def api_get_product_image(
         return Response(content=img_bytes, media_type="image/jpeg")
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/ai-status")
+def api_get_ai_status(current_user: dict = Depends(get_current_user)):
+    return embedding_status
+
+
+@app.post("/api/ai-search")
+async def api_ai_search(
+    image: Optional[UploadFile] = File(None),
+    text_query: Optional[str] = Form(None),
+    top_k: int = Form(300),
+    current_user: dict = Depends(get_current_user),
+):
+    if image is not None:
+        img_bytes = await image.read()
+        if not img_bytes:
+            raise HTTPException(status_code=400, detail="Uploaded image is empty.")
+        matches = search_by_image_bytes(img_bytes, top_k_styles=top_k)
+    elif text_query and text_query.strip():
+        matches = search_by_text(text_query.strip(), top_k_styles=top_k)
+    else:
+        raise HTTPException(status_code=400, detail="Provide either an image or a text query.")
+
+    return {
+        "matches": matches,
+        "ordered_codes": list(matches.keys()),
+        "status": embedding_status,
+    }
     
+        
 @app.get("/api/filters")
 def api_get_filters(
     search: Optional[str] = None,
@@ -220,7 +269,8 @@ def api_get_filters(
     min_pointed_wt: Optional[float] = None,
     max_pointed_wt: Optional[float] = None,
     lab_grown: Optional[str] = Query(None),
-    image_source: Optional[List[str]] = Query(None), 
+    image_source: Optional[List[str]] = Query(None),
+    ai_style_codes: Optional[List[str]] = Query(None), 
     sieve_match_mode: Optional[str] = Query("any"),
     rm_category: Optional[List[str]] = Query(None),
     rm_subcategory: Optional[List[str]] = Query(None),
@@ -235,6 +285,7 @@ def api_get_filters(
         search_query=search,
         lab_grown=lab_grown,
         image_source=image_source,
+        ai_style_codes=ai_style_codes,
         sieve_match_mode=sieve_match_mode,
         categories=category,
         sizes=size,
@@ -294,6 +345,7 @@ def api_get_products(
     max_total_wt: Optional[float] = None,
     lab_grown: Optional[str] = Query(None),
     image_source: Optional[List[str]] = Query(None), 
+    ai_style_codes: Optional[List[str]] = Query(None),
     sieve_match_mode: Optional[str] = Query("any"),
     size: Optional[List[str]] = Query(None),
     has_set: Optional[bool] = None,
@@ -341,6 +393,7 @@ def api_get_products(
         
         lab_grown=lab_grown,
         image_source=image_source,
+        ai_style_codes=ai_style_codes,
         sieve_match_mode=sieve_match_mode,
         rm_categories=rm_category,
         rm_subcategories=rm_subcategory,
@@ -377,6 +430,7 @@ def api_get_all_filtered_products(
     lab_grown: Optional[str] = Query(None),
     only_diamonds: Optional[bool] = None,
     image_source: Optional[List[str]] = Query(None),
+    ai_style_codes: Optional[List[str]] = Query(None),
     sieve_match_mode: Optional[str] = Query("any"),
     size: Optional[List[str]] = Query(None),
     min_wax_wt: Optional[float] = None,       
@@ -413,6 +467,7 @@ def api_get_all_filtered_products(
         lab_grown=lab_grown,
         only_diamonds=only_diamonds,
         image_source=image_source,
+        ai_style_codes=ai_style_codes,
         sieve_match_mode=sieve_match_mode,
         sizes=size,
         min_wax_wt=min_wax_wt,          

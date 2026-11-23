@@ -23,6 +23,12 @@ IMAGE_CACHE_DIR = os.path.join(BASE_DIR, ".cache_images")
 BIODATA_EXCEL_DIR = r"\\192.168.6.152\ignetmain\G-Drive\EMR-TOTAL-WT-BD\TOTAL WT B D"
 BIODATA_CACHE_DIR = os.path.join(BASE_DIR, ".cache_biodata")
 
+# --- AI Visual & Semantic Search (SigLIP 2 + FAISS) ---
+EMBEDDINGS_DB_PATH = os.path.join(BASE_DIR, "embeddings.db")
+FAISS_INDEX_PATH = os.path.join(BASE_DIR, "embeddings.faiss")
+SIGLIP_MODEL_NAME = "./hf_model_cache/models--google--siglip2-so400m-patch14-384/snapshots/e8e487298228002f3d8a82e0cd5c8ea9c567f57f"
+HF_CACHE_DIR = os.path.join(BASE_DIR, "hf_model_cache")
+
 # 2. File A Column Definitions (Master Styles)
 COL_STYLE = "Dmcd"              # Col A: Unique Style Number
 COL_CTG_DESC = "DmctgDesc"      # Col C: Main Category
