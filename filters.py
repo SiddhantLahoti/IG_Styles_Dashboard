@@ -11,6 +11,7 @@ from config import (
 import data_loader
 from data_loader import get_db_connection, get_filter_options
 
+from embedding_service import get_ai_search_results
 
 def get_unique_filter_options(df=None) -> dict:
     return get_filter_options()
@@ -20,7 +21,7 @@ def _build_where_clause(
     search_query: Optional[str] = None,
     lab_grown: Optional[str] = None,
     image_source: Optional[List[str]] = None,
-    ai_style_codes: Optional[List[str]] = None,
+    ai_search_id: Optional[str] = None,
     sieve_match_mode: Optional[str] = "any",
     categories: Optional[List[str]] = None,
     sales_cat1: Optional[List[str]] = None,
@@ -210,6 +211,7 @@ def _build_where_clause(
             SELECT DISTINCT {COL_RM_DSG} FROM stone_items WHERE UPPER({COL_RM_CTG}) = 'C'
         )""")
     
+    ai_style_codes = get_ai_search_results(ai_search_id)
     if ai_style_codes is not None:
         if len(ai_style_codes) == 0:
             where_clauses.append("1 = 0")
@@ -288,7 +290,7 @@ def apply_filters_and_paginate(
     search_query: Optional[str] = None,
     lab_grown: Optional[str] = None,
     image_source: Optional[List[str]] = None,
-    ai_style_codes: Optional[List[str]] = None,
+    ai_search_id: Optional[str] = None,
     sieve_match_mode: Optional[str] = "any",
     categories: Optional[List[str]] = None,
     sales_cat1: Optional[List[str]] = None,
@@ -334,7 +336,7 @@ def apply_filters_and_paginate(
         weight_designers=weight_designers, start_date=start_date, end_date=end_date,
         min_total_wt=min_total_wt, max_total_wt=max_total_wt, min_wax_wt=min_wax_wt,min_pointed_wt=min_pointed_wt, max_pointed_wt=max_pointed_wt,
         max_wax_wt=max_wax_wt, rm_categories=rm_categories, rm_subcategories=rm_subcategories,only_diamonds=only_diamonds,
-        ln1=ln1, ln2=ln2, min_rm_wt=min_rm_wt, max_rm_wt=max_rm_wt,ai_style_codes=ai_style_codes
+        ln1=ln1, ln2=ln2, min_rm_wt=min_rm_wt, max_rm_wt=max_rm_wt,ai_search_id=ai_search_id,
     )
 
     # 1. Total matching count
@@ -345,12 +347,17 @@ def apply_filters_and_paginate(
     page = max(1, min(page, total_pages))
     offset = (page - 1) * page_size
 
-    # 2. Dynamic Sorting: AI similarity order first if active, else standard sorting
-    order_params = []
+    ai_style_codes = get_ai_search_results(ai_search_id)
+    join_sql = ""
     if ai_style_codes:
-        case_clauses = " ".join([f"WHEN ? THEN {idx}" for idx in range(len(ai_style_codes))])
-        order_sql = f"ORDER BY CASE {COL_STYLE} {case_clauses} ELSE 999999 END, {COL_STYLE} ASC"
-        order_params = list(ai_style_codes)
+        cur.execute("DROP TABLE IF EXISTS temp._ai_rank;")
+        cur.execute("CREATE TEMP TABLE _ai_rank (style_code TEXT PRIMARY KEY, rank_idx INTEGER);")
+        cur.executemany(
+            "INSERT OR IGNORE INTO temp._ai_rank (style_code, rank_idx) VALUES (?, ?);",
+            [(code, idx) for idx, code in enumerate(ai_style_codes)],
+        )
+        join_sql = f"LEFT JOIN temp._ai_rank ar ON styles.{COL_STYLE} = ar.style_code"
+        order_sql = f"ORDER BY COALESCE(ar.rank_idx, 999999) ASC, styles.{COL_STYLE} ASC"
     elif has_set or set_codes:
         if min_wax_wt is not None or max_wax_wt is not None:
             order_sql = f"ORDER BY {COL_SET_CD} ASC, wax_value ASC"
@@ -372,13 +379,14 @@ def apply_filters_and_paginate(
 
     # 3. Retrieve Page Items
     query = f"""
-        SELECT *, {COL_STYLE} as drcd, rm_stones_wt as DiaCts, date_display as {COL_DATE}
+        SELECT styles.*, styles.{COL_STYLE} as drcd, styles.rm_stones_wt as DiaCts, styles.date_display as {COL_DATE}
         FROM styles
+        {join_sql}
         WHERE {where_sql}
         {order_sql}
         LIMIT ? OFFSET ?;
     """
-    cur.execute(query, params + order_params + [page_size, offset])
+    cur.execute(query, params + [page_size, offset])
     items = [dict(r) for r in cur.fetchall()]
 
     # Attach Stone Shapes and format date to DD:MM:YYYY
@@ -419,7 +427,7 @@ def get_cascading_filter_options(
     search_query: Optional[str] = None,
     lab_grown: Optional[str] = None,
     image_source: Optional[List[str]] = None,
-    ai_style_codes: Optional[List[str]] = None,
+    ai_search_id: Optional[str] = None,
     sieve_match_mode: Optional[str] = "any",
     categories: Optional[List[str]] = None,
     sizes: Optional[List[str]] = None,
@@ -468,7 +476,7 @@ def get_cascading_filter_options(
          min_pointed_wt=min_pointed_wt, max_pointed_wt=max_pointed_wt,
          max_wax_wt=max_wax_wt, rm_categories=rm_categories, rm_subcategories=rm_subcategories,
          ln1=ln1, ln2=ln2, min_rm_wt=min_rm_wt, max_rm_wt=max_rm_wt, only_diamonds=only_diamonds,
-         exclude_dim=dim_name,ai_style_codes=ai_style_codes
+         exclude_dim=dim_name,ai_search_id=ai_search_id,
      )
      cur.execute(
          f"SELECT DISTINCT {col_name} FROM styles WHERE {where_sql} AND {col_name} IS NOT NULL AND {col_name} != '' ORDER BY {col_name} ASC;",
@@ -487,7 +495,7 @@ def get_cascading_filter_options(
         min_total_wt=min_total_wt, max_total_wt=max_total_wt, min_wax_wt=min_wax_wt,
         max_wax_wt=max_wax_wt, min_pointed_wt=min_pointed_wt, max_pointed_wt=max_pointed_wt,
         rm_categories=rm_categories, rm_subcategories=rm_subcategories,
-        ln1=ln1, ln2=ln2, min_rm_wt=min_rm_wt, max_rm_wt=max_rm_wt, only_diamonds=only_diamonds,ai_style_codes=ai_style_codes
+        ln1=ln1, ln2=ln2, min_rm_wt=min_rm_wt, max_rm_wt=max_rm_wt, only_diamonds=only_diamonds,ai_search_id=ai_search_id,
         
     )
     cur.execute(f"""

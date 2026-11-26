@@ -5,6 +5,7 @@ from embedding_service import (
     search_by_text,
     embedding_status,
     rebuild_faiss_from_db,
+    save_ai_search_results
 )
 
 from fastapi.responses import Response, FileResponse
@@ -223,7 +224,7 @@ def api_get_ai_status(current_user: dict = Depends(get_current_user)):
 async def api_ai_search(
     image: Optional[UploadFile] = File(None),
     text_query: Optional[str] = Form(None),
-    top_k: int = Form(300),
+    top_k: int = Form(2000),
     current_user: dict = Depends(get_current_user),
 ):
     if image is not None:
@@ -236,12 +237,15 @@ async def api_ai_search(
     else:
         raise HTTPException(status_code=400, detail="Provide either an image or a text query.")
 
+    ordered_codes = list(matches.keys())
+    ai_search_id = save_ai_search_results(ordered_codes)
+
     return {
         "matches": matches,
-        "ordered_codes": list(matches.keys()),
+        "ai_search_id": ai_search_id,
+        "total_matches": len(ordered_codes),
         "status": embedding_status,
     }
-    
         
 @app.get("/api/filters")
 def api_get_filters(
@@ -270,7 +274,7 @@ def api_get_filters(
     max_pointed_wt: Optional[float] = None,
     lab_grown: Optional[str] = Query(None),
     image_source: Optional[List[str]] = Query(None),
-    ai_style_codes: Optional[List[str]] = Query(None), 
+    ai_search_id: Optional[str] = Query(None), 
     sieve_match_mode: Optional[str] = Query("any"),
     rm_category: Optional[List[str]] = Query(None),
     rm_subcategory: Optional[List[str]] = Query(None),
@@ -285,7 +289,7 @@ def api_get_filters(
         search_query=search,
         lab_grown=lab_grown,
         image_source=image_source,
-        ai_style_codes=ai_style_codes,
+        ai_search_id=ai_search_id,
         sieve_match_mode=sieve_match_mode,
         categories=category,
         sizes=size,
@@ -345,7 +349,7 @@ def api_get_products(
     max_total_wt: Optional[float] = None,
     lab_grown: Optional[str] = Query(None),
     image_source: Optional[List[str]] = Query(None), 
-    ai_style_codes: Optional[List[str]] = Query(None),
+    ai_search_id: Optional[str] = Query(None),
     sieve_match_mode: Optional[str] = Query("any"),
     size: Optional[List[str]] = Query(None),
     has_set: Optional[bool] = None,
@@ -393,7 +397,7 @@ def api_get_products(
         
         lab_grown=lab_grown,
         image_source=image_source,
-        ai_style_codes=ai_style_codes,
+        ai_search_id=ai_search_id,
         sieve_match_mode=sieve_match_mode,
         rm_categories=rm_category,
         rm_subcategories=rm_subcategory,
@@ -430,7 +434,7 @@ def api_get_all_filtered_products(
     lab_grown: Optional[str] = Query(None),
     only_diamonds: Optional[bool] = None,
     image_source: Optional[List[str]] = Query(None),
-    ai_style_codes: Optional[List[str]] = Query(None),
+    ai_search_id: Optional[str] = Query(None),
     sieve_match_mode: Optional[str] = Query("any"),
     size: Optional[List[str]] = Query(None),
     min_wax_wt: Optional[float] = None,       
@@ -467,7 +471,7 @@ def api_get_all_filtered_products(
         lab_grown=lab_grown,
         only_diamonds=only_diamonds,
         image_source=image_source,
-        ai_style_codes=ai_style_codes,
+        ai_search_id=ai_search_id,
         sieve_match_mode=sieve_match_mode,
         sizes=size,
         min_wax_wt=min_wax_wt,          

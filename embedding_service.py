@@ -11,6 +11,11 @@ import torch
 from PIL import Image as PILImage
 from transformers import AutoProcessor, AutoModel
 from concurrent.futures import ThreadPoolExecutor
+import uuid
+# Stores recent AI search results: {search_id: {"codes": [...], "created_at": float}}
+_ai_search_cache: Dict[str, dict] = {}
+_ai_cache_lock = threading.Lock()
+MAX_AI_CACHE_ENTRIES = 50
 
 from config import (
     DB_PATH,
@@ -40,7 +45,30 @@ embedding_status = {
     "step": "Idle",
 }
 
+def save_ai_search_results(ordered_codes: List[str]) -> str:
+    """Saves ranked style codes in memory and returns a short search ID."""
+    search_id = str(uuid.uuid4())
+    with _ai_cache_lock:
+        # Keep memory bounded by evicting oldest entries beyond MAX_AI_CACHE_ENTRIES
+        while len(_ai_search_cache) >= MAX_AI_CACHE_ENTRIES:
+            oldest_key = next(iter(_ai_search_cache))
+            _ai_search_cache.pop(oldest_key, None)
+        _ai_search_cache[search_id] = {
+            "codes": list(ordered_codes),
+            "created_at": time.time(),
+        }
+    return search_id
 
+
+def get_ai_search_results(search_id: Optional[str]) -> Optional[List[str]]:
+    """Retrieves ranked style codes for a given search_id (None if not provided)."""
+    if not search_id:
+        return None
+    with _ai_cache_lock:
+        entry = _ai_search_cache.get(search_id)
+        return entry["codes"] if entry else []
+    
+    
 def _get_emb_db() -> sqlite3.Connection:
     conn = sqlite3.connect(EMBEDDINGS_DB_PATH, timeout=30.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
@@ -368,7 +396,7 @@ def sync_new_embeddings(batch_size: int = 64):
         _sync_lock.release()
 
 
-def _search_vector(query_vec: np.ndarray, top_k_styles: int = 300, is_text: bool = False) -> Dict[str, float]:
+def _search_vector(query_vec: np.ndarray, top_k_styles: int = 2000, is_text: bool = False) -> Dict[str, float]:
     """
     Searches FAISS across both 500 and Sketch vectors, deduplicates by style_code
     keeping the highest score, and returns an ordered dict {style_code: match_percent}.
@@ -406,7 +434,7 @@ def _search_vector(query_vec: np.ndarray, top_k_styles: int = 300, is_text: bool
     return results
 
 
-def search_by_image_bytes(image_bytes: bytes, top_k_styles: int = 300) -> Dict[str, float]:
+def search_by_image_bytes(image_bytes: bytes, top_k_styles: int = 2000) -> Dict[str, float]:
     """Finds top visually similar styles from uploaded/cropped image bytes."""
     with PILImage.open(io.BytesIO(image_bytes)) as im:
         im.load()
@@ -414,7 +442,7 @@ def search_by_image_bytes(image_bytes: bytes, top_k_styles: int = 300) -> Dict[s
     return _search_vector(q_vec, top_k_styles=top_k_styles, is_text=False)
 
 
-def search_by_text(text_query: str, top_k_styles: int = 300) -> Dict[str, float]:
+def search_by_text(text_query: str, top_k_styles: int = 2000) -> Dict[str, float]:
     """Finds top matching styles from a natural language description."""
     if not text_query or not text_query.strip():
         return {}

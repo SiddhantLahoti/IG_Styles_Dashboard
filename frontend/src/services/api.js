@@ -105,10 +105,9 @@ function buildQueryParams(filters, page = 1, pageSize = 24, search = '') {
     }
   });
 
-  if (Array.isArray(filters.ai_style_codes)) {
-    filters.ai_style_codes.forEach((code) => params.append('ai_style_codes', code));
-  }
-
+  if (filters.ai_search_id) {
+  params.append('ai_search_id', filters.ai_search_id);
+}
   return params.toString();
 }
 
@@ -190,7 +189,7 @@ export function getProductImageUrl(styleCode, full = false, view = null) {
 }
 
 // 11. AI Visual & Natural Language Search (SigLIP 2)
-export async function searchByAi({ imageBlob = null, textQuery = '', topK = 300 }) {
+export async function searchByAi({ imageBlob = null, textQuery = '', topK = 2000 }) {
   const formData = new FormData();
   if (imageBlob) {
     formData.append('image', imageBlob, 'query.png');

@@ -31,7 +31,7 @@ const initialFilters = {
   lab_grown: '',
   only_diamonds: false,
   image_source: [],  
-  ai_style_codes: null,      
+  ai_search_id: null,     
   category: [],
   sales_cat1: [],
   sales_cat2: [],
@@ -110,8 +110,10 @@ export default function App() {
   const handleRunAiSearch = async ({ imageBlob = null, textQuery = '', label = '', thumbUrl = null }) => {
     setIsAiSearching(true);
     try {
-      const res = await searchByAi({ imageBlob, textQuery, topK: 300 });
-      const orderedCodes = res.ordered_codes || [];
+      const res = await searchByAi({ imageBlob, textQuery, topK: 2000 });
+      const aiSearchId = res.ai_search_id || null;
+      const totalMatches = res.total_matches ?? Object.keys(res.matches || {}).length;
+
       setAiStatus(res.status || null);
       setActiveAiState((prev) => {
         if (prev?.thumbUrl) URL.revokeObjectURL(prev.thumbUrl);
@@ -119,11 +121,11 @@ export default function App() {
           matches: res.matches || {},
           label,
           thumbUrl,
-          totalMatches: orderedCodes.length,
+          totalMatches,
         };
       });
 
-      const applyAiFn = (prev) => ({ ...prev, ai_style_codes: orderedCodes });
+      const applyAiFn = (prev) => ({ ...prev, ai_search_id: aiSearchId });
       setDraftFilters(applyAiFn);
       setAppliedFilters(applyAiFn);
       setCurrentPage(1);
@@ -139,7 +141,7 @@ export default function App() {
       if (prev?.thumbUrl) URL.revokeObjectURL(prev.thumbUrl);
       return null;
     });
-    const clearAiFn = (prev) => ({ ...prev, ai_style_codes: null });
+    const clearAiFn = (prev) => ({ ...prev, ai_search_id: null });
     setDraftFilters(clearAiFn);
     setAppliedFilters(clearAiFn);
     setCurrentPage(1);
