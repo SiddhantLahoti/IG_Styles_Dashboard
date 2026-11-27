@@ -53,14 +53,14 @@ export default function Navbar({
             type="button"
             onClick={() => setActiveTab('shortlist')}
             className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'shortlist'
-                ? 'bg-white text-indigo-700 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
+  activeTab === 'shortlist'
+    ? 'bg-yellow-100 text-yellow-800 border border-yellow-400 shadow-md'
+    : 'bg-yellow-50 text-yellow-700 border border-yellow-300 hover:bg-yellow-100'
+}`}
           >
             <span>★ Shortlisted</span>
             {shortlistCount > 0 && (
-              <span className="bg-indigo-600 text-white rounded-full px-1.5 py-0.2 text-[10px] font-bold">
+              <span className="bg-yellow-500 text-white rounded-full px-1.5 py-0.2 text-[10px] font-bold">
                 {shortlistCount}
               </span>
             )}
@@ -94,10 +94,10 @@ export default function Navbar({
                 type="button"
                 onClick={onShortlistAllFiltered}
                 disabled={isShortlistingAll || totalItems === 0}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 active:scale-95 transition-all shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-white-400 bg-white-100 text-indigo-900 hover:bg-indigo-200 active:scale-95 transition-all shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
                 title="Shortlist all designs matching current filters"
               >
-                <span>⭐</span>
+                <span></span>
                 {isShortlistingAll ? 'Shortlisting...' : 'Shortlist All Filtered'}
               </button>
             )}

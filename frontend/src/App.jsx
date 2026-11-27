@@ -11,6 +11,7 @@ import DesignerModal from './components/modals/DesignerModal';
 import LoginPage from './components/auth/LoginPage';
 import UserManager from './components/admin/UserManager';
 import AISearchPanel from './components/filters/AISearchPanel';
+import ShortlistAllConfirmModal from './components/modals/ShortlistAllConfirmModal';
 
 import {
   getFilterOptions,
@@ -93,6 +94,8 @@ export default function App() {
   const [zoomItem, setZoomItem] = useState(null);
   const [rmCode, setRmCode] = useState(null);
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
+  const [isShortlistAllModalOpen, setIsShortlistAllModalOpen] = useState(false);
+
   const [exportModal, setExportModal] = useState({
     isOpen: false,
     exportType: 'row',
@@ -423,7 +426,9 @@ export default function App() {
         onSync={handleSyncExcel}
         isSyncing={isSyncing}
         totalItems={totalItems}                              
-        onShortlistAllFiltered={handleShortlistAllFiltered}  
+        onShortlistAllFiltered={() => {
+            if (totalItems > 0) setIsShortlistAllModalOpen(true);
+          }}          
         isShortlistingAll={isShortlistingAll}
         currentUser={currentUser}
         onLogout={handleLogout}
@@ -455,7 +460,9 @@ export default function App() {
                 hasUnappliedChanges={hasUnappliedChanges}
                 onFilterChange={handleFilterChange}
                 onReset={handleResetFilters}
-                onShortlistAllFiltered={handleShortlistAllFiltered}
+                onShortlistAllFiltered={() => {
+                if (totalItems > 0) setIsShortlistAllModalOpen(true);
+              }}
                 shortlistAllBtnText={shortlistAllBtnText}
               />
             </div>
@@ -543,6 +550,19 @@ export default function App() {
           setIsClearModalOpen(false);
         }}
       />
+
+      <ShortlistAllConfirmModal
+  isOpen={isShortlistAllModalOpen}
+  totalToAdd={totalItems}
+  existingCount={shortlistedMap.size}
+  onClose={() => setIsShortlistAllModalOpen(false)}
+  onConfirm={() => {
+    setIsShortlistAllModalOpen(false);
+    handleShortlistAllFiltered();
+  }}
+/>
+
+
     </div>
   );
 }
